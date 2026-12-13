@@ -100,12 +100,19 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
         return self._accuracy
 
     @property
+    def _maps_url(self) -> str | None:
+        if self._latitude is not None and self._longitude is not None:
+            return f"https://google.com/maps/search/?api=1&query={self._latitude},{self._longitude}"
+        return None
+
+    @property
     def extra_state_attributes(self) -> dict:
         return {
             "estado": "En movimiento" if self._is_driving else "Aparcado",
             "conductor_actual": self._active_driver or "Ninguno",
             "ultimo_conductor": self._last_driver or "Ninguno",
             "direccion": self._address,
+            "maps_url": self._maps_url,
             "aparcado_desde": self._parked_since,
             "distancias_conductores": self._distances,
             "historial_aparcamientos": self._history,
@@ -248,7 +255,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             f"https://nominatim.openstreetmap.org/reverse"
             f"?format=jsonv2&lat={self._latitude}&lon={self._longitude}&accept-language=es"
         )
-        headers = {"User-Agent": "HomeAssistant-CarTracker/1.6"}
+        headers = {"User-Agent": "HomeAssistant-CarTracker/1.6.1"}
 
         try:
             session = async_get_clientsession(self.hass)
@@ -278,6 +285,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             "fecha": ahora,
             "conductor": driver_name,
             "direccion": self._address,
+            "maps_url": self._maps_url,
             "lat": round(self._latitude, 6),
             "lon": round(self._longitude, 6),
         }
