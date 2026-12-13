@@ -1,4 +1,4 @@
-# Car Tracker para Home Assistant
+# 🚘 Car Tracker para Home Assistant
 
 Integración personalizada para rastrear múltiples coches y fijar automáticamente su punto de aparcamiento usando el GPS, Bluetooth y Android Auto de los teléfonos móviles de uno o varios conductores.
 

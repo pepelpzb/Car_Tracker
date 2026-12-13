@@ -1,10 +1,13 @@
 {
   "domain": "car_tracker",
   "name": "Car Tracker (Bluetooth / Android Auto)",
-  "codeowners": [],
+  "codeowners": [
+    "@pepelpzb"
+  ],
   "config_flow": true,
   "dependencies": ["device_tracker"],
-  "documentation": "https://github.com",
+  "documentation": "https://github.com/pepelpzb/Car_Tracker",
+  "integration_type": "device",
   "iot_class": "local_push",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
