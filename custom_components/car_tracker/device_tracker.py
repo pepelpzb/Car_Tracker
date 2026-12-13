@@ -246,6 +246,23 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
                     )
         self._distances = new_distances
 
+    def _get_driver_friendly_name(self, tracker_entity_id: str | None) -> str:
+        """Busca la entidad person.* asociada al device_tracker para devolver el nombre del usuario."""
+        if not tracker_entity_id:
+            return "Desconocido"
+
+        for person_state in self.hass.states.async_all("person"):
+            trackers = person_state.attributes.get("device_trackers", [])
+            if tracker_entity_id in trackers:
+                return person_state.attributes.get("friendly_name", person_state.name)
+
+        driver_state = self.hass.states.get(tracker_entity_id)
+        if driver_state and driver_state.attributes:
+            return driver_state.attributes.get("friendly_name", tracker_entity_id)
+
+        return tracker_entity_id
+
+
     async def _process_parking_event(self) -> None:
         """Obtiene la dirección al aparcar y registra el evento en el historial."""
         if self._latitude is None or self._longitude is None:
@@ -275,11 +292,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             self._address = "Dirección no disponible"
 
         ahora = dt_util.now().strftime("%d/%m/%Y %H:%M")
-        driver_name = self._last_driver or "Desconocido"
-        if self._last_driver:
-            driver_state = self.hass.states.get(self._last_driver)
-            if driver_state and driver_state.attributes:
-                driver_name = driver_state.attributes.get("friendly_name", self._last_driver)
+        driver_name = self._get_driver_friendly_name(self._last_driver)
 
         nuevo_registro = {
             "fecha": ahora,
