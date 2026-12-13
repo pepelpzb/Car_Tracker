@@ -270,9 +270,9 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
 
         url = (
             f"https://nominatim.openstreetmap.org/reverse"
-            f"?format=jsonv2&lat={self._latitude}&lon={self._longitude}&accept-language=es"
+            f"?format=jsonv2&lat={self._latitude}&lon={self._longitude}&zoom=19&addressdetails=1&accept-language=es"
         )
-        headers = {"User-Agent": "HomeAssistant-CarTracker/1.6.1"}
+        headers = {"User-Agent": "HomeAssistant-CarTracker/1.1.5"}
 
         try:
             session = async_get_clientsession(self.hass)
@@ -283,6 +283,13 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
                     calle = addr.get("road") or addr.get("pedestrian") or addr.get("suburb") or ""
                     numero = addr.get("house_number", "")
                     ciudad = addr.get("city") or addr.get("town") or addr.get("village") or ""
+
+                    # Si house_number viene vacío, intentamos rescatar el número del inicio de display_name
+                    if not numero and data.get("display_name"):
+                        primer_elemento = data["display_name"].split(",")[0].strip()
+                        if primer_elemento.isdigit() or (len(primer_elemento) <= 5 and any(c.isdigit() for c in primer_elemento)):
+                            numero = primer_elemento
+
                     partes = [p for p in [f"{calle} {numero}".strip(), ciudad] if p]
                     self._address = ", ".join(partes) if partes else data.get("display_name", "Dirección no disponible")
                 else:
