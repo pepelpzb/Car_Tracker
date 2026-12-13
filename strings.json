@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar Coche",
+        "description": "Introduce los datos del vehículo y su dirección MAC Bluetooth.",
+        "data": {
+          "car_name": "Nombre del coche (ej. Seat León)",
+          "car_mac": "Dirección MAC Bluetooth (XX:XX:XX:XX:XX:XX)"
+        }
+      },
+      "driver": {
+        "title": "Añadir Conductor",
+        "description": "Selecciona los sensores del teléfono móvil del conductor.",
+        "data": {
+          "driver_tracker": "Device Tracker GPS del móvil",
+          "driver_bt": "Sensor de conexión Bluetooth",
+          "driver_aa": "Sensor de Android Auto (Opcional)",
+          "add_another": "¿Añadir otro conductor para este coche?"
+        }
+      }
+    }
+  }
+}

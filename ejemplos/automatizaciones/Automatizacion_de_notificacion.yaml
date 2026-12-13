@@ -1,0 +1,53 @@
+alias: Notificar aparcamiento del coche (fuera de casa)
+description: Envía la calle y enlace a Google Maps al conductor si aparca fuera de casa
+mode: queued
+triggers:
+  - trigger: state
+    entity_id:
+      - device_tracker.coche_1
+      - device_tracker.coche_2
+    attribute: estado
+    from: "En movimiento"
+    to: "Aparcado"
+
+conditions:
+  # Evita notificar si el coche ha aparcado dentro de 'zone.home' (o añade más zonas a la lista)
+  - condition: not
+    conditions:
+      - condition: zone
+        entity_id: "{{ trigger.entity_id }}"
+        zone: zone.home
+      - condition: zone
+        entity_id: "{{ trigger.entity_id }}"
+        zone: zone.trabajo
+
+variables:
+  servicios_notificacion:
+    device_tracker.movil_conductor_1: notify.mobile_app_movil_conductor_1
+    device_tracker.movil_conductor_2: notify.mobile_app_movil_conductor_2
+  conductor_previo: "{{ trigger.from_state.attributes.conductor_actual }}"
+  servicio_destino: "{{ servicios_notificacion.get(conductor_previo, 'notify.notify') }}"
+
+actions:
+  - delay:
+      seconds: 3
+
+  - variables:
+      coche_nombre: "{{ state_attr(trigger.entity_id, 'friendly_name') }}"
+      direccion: "{{ state_attr(trigger.entity_id, 'direccion') }}"
+      lat: "{{ state_attr(trigger.entity_id, 'latitude') }}"
+      lon: "{{ state_attr(trigger.entity_id, 'longitude') }}"
+      maps_url: "https://google.com{{ lat }},{{ lon }}"
+
+  - action: "{{ servicio_destino }}"
+    data:
+      title: "🅿️ {{ coche_nombre }} aparcado"
+      message: "Ubicación: {{ direccion }}"
+      data:
+        tag: "aparcamiento_{{ trigger.entity_id }}"
+        clickAction: "{{ maps_url }}"
+        url: "{{ maps_url }}"
+        actions:
+          - action: "URI"
+            title: "🗺️ Ver en Google Maps"
+            uri: "{{ maps_url }}"

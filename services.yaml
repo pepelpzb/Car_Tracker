@@ -1,0 +1,23 @@
+clear_history:
+  name: Borrar historial de aparcamientos
+  description: Elimina todos los registros guardados del historial de ubicaciones de un coche.
+  target:
+    entity:
+      integration: car_tracker
+      domain: device_tracker
+
+park_here:
+  name: Aparcar manualmente aquí
+  description: Copia las coordenadas GPS actuales de un teléfono móvil y fija el vehículo como aparcado en esa ubicación.
+  target:
+    entity:
+      integration: car_tracker
+      domain: device_tracker
+  fields:
+    tracker_entity_id:
+      name: Dispositivo móvil (GPS)
+      description: Entidad device_tracker del teléfono desde donde copiar la ubicación.
+      required: true
+      selector:
+        entity:
+          domain: device_tracker

@@ -1,0 +1,17 @@
+alias: Limpiar historial de aparcamientos mensualmente
+description: Vacía automáticamente el historial de los coches el día 1 de cada mes
+mode: single
+triggers:
+  - trigger: time
+    at: "03:00:00"
+
+conditions:
+  - condition: template
+    value_template: "{{ now().day == 1 }}"
+
+actions:
+  - action: car_tracker.clear_history
+    target:
+      entity_id:
+        - device_tracker.coche_1
+        - device_tracker.coche_2

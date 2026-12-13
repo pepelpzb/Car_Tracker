@@ -1,0 +1,44 @@
+alias: Aviso al alejarse más de 100 metros del coche
+description: Envía un recordatorio al último conductor cuando se aleja más de 100m del coche aparcado
+mode: queued
+triggers:
+  - trigger: template
+    value_template: >
+      {% set coche = 'device_tracker.coche_1' %}
+      {% set estado = state_attr(coche, 'estado') %}
+      {% set ultimo = state_attr(coche, 'ultimo_conductor') %}
+      {% set distancias = state_attr(coche, 'distancias_conductores') or {} %}
+      {{ estado == 'Aparcado' and ultimo in distancias and distancias[ultimo] > 100 }}
+
+  - trigger: template
+    value_template: >
+      {% set coche = 'device_tracker.coche_2' %}
+      {% set estado = state_attr(coche, 'estado') %}
+      {% set ultimo = state_attr(coche, 'ultimo_conductor') %}
+      {% set distancias = state_attr(coche, 'distancias_conductores') or {} %}
+      {{ estado == 'Aparcado' and ultimo in distancias and distancias[ultimo] > 100 }}
+
+conditions:
+  # Opcional: Evita el aviso si aparcaste en casa
+  - condition: not
+    conditions:
+      - condition: zone
+        entity_id: "{{ trigger.entity_id }}"
+        zone: zone.home
+
+variables:
+  servicios_notificacion:
+    device_tracker.movil_conductor_1: notify.mobile_app_movil_conductor_1
+    device_tracker.movil_conductor_2: notify.mobile_app_movil_conductor_2
+  ultimo_conductor: "{{ state_attr(trigger.entity_id, 'ultimo_conductor') }}"
+  servicio_destino: "{{ servicios_notificacion.get(ultimo_conductor, 'notify.notify') }}"
+  coche_nombre: "{{ state_attr(trigger.entity_id, 'friendly_name') }}"
+  distancia_actual: "{{ (state_attr(trigger.entity_id, 'distancias_conductores') or {}).get(ultimo_conductor, 0) }}"
+
+actions:
+  - action: "{{ servicio_destino }}"
+    data:
+      title: "⚠️ Te has alejado del {{ coche_nombre }}"
+      message: "Estás a {{ distancia_actual }} metros. ¿Comprobaste que está cerrado y sin luces?"
+      data:
+        tag: "alejamiento_{{ trigger.entity_id }}"

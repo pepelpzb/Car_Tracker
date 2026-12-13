@@ -1,0 +1,63 @@
+  # Botones de acción rápida para el Coche 1
+  - type: horizontal-stack
+    cards:
+      # 1. Botón "Aparcar manualmente aquí"
+      - type: custom:mushroom-template-card
+        primary: Aparcar aquí
+        icon: mdi:map-marker-plus
+        icon_color: orange
+        layout: vertical
+        tap_action:
+          action: perform-action
+          perform_action: car_tracker.park_here
+          target:
+            entity_id: device_tracker.coche_1
+          data:
+            tracker_entity_id: >
+              {% set mapa_usuarios = {
+                'Nombre Usuario 1': 'device_tracker.movil_conductor_1',
+                'Nombre Usuario 2': 'device_tracker.movil_conductor_2'
+              } %}
+              {{ mapa_usuarios.get(user, 'device_tracker.movil_conductor_1') }}
+          confirmation:
+            text: ¿Fijar la ubicación del coche en tu posición actual?
+
+      # 2. Botón de Parquímetro / Zona Azul (1 toque = 1h | Mantener = 2h)
+      - type: custom:mushroom-template-card
+        entity: timer.parquimetro_coche_1
+        primary: >
+          {{ 'Zona Azul' if is_state(entity, 'idle') else 'Ticket activo' }}
+        secondary: >
+          {{ '1h / Mantener 2h' if is_state(entity, 'idle') else states(entity) }}
+        icon: mdi:parking
+        icon_color: >
+          {{ 'grey' if is_state(entity, 'idle') else 'amber' }}
+        layout: vertical
+        tap_action:
+          action: perform-action
+          perform_action: timer.start
+          target:
+            entity_id: timer.parquimetro_coche_1
+          data:
+            duration: "01:00:00"
+        hold_action:
+          action: perform-action
+          perform_action: timer.start
+          target:
+            entity_id: timer.parquimetro_coche_1
+          data:
+            duration: "02:00:00"
+
+      # 3. Botón borrar historial
+      - type: custom:mushroom-template-card
+        primary: Limpiar
+        icon: mdi:delete-sweep
+        icon_color: red
+        layout: vertical
+        tap_action:
+          action: perform-action
+          perform_action: car_tracker.clear_history
+          target:
+            entity_id: device_tracker.coche_1
+          confirmation:
+            text: ¿Borrar todo el historial de aparcamientos?
