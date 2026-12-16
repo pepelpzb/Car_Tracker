@@ -5,7 +5,7 @@ import voluptuous as vol
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.helpers import config_validation as cv, entity_platform, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -79,6 +79,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
         self._last_driver: str | None = None
         self._is_driving: bool = False
         self._address: str = "Desconocida"
+        self._address_source: str = "Desconocida"
         self._parked_since: str | None = None
         self._distances: dict[str, int] = {}
         self._history: list[dict] = []
@@ -112,6 +113,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             "conductor_actual": self._active_driver or "Ninguno",
             "ultimo_conductor": self._last_driver or "Ninguno",
             "direccion": self._address,
+            "fuente_direccion": self._address_source,
             "maps_url": self._maps_url,
             "aparcado_desde": self._parked_since,
             "distancias_conductores": self._distances,
@@ -202,6 +204,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             self._active_driver = connected_driver_tracker
             self._last_driver = connected_driver_tracker
             self._address = "En movimiento..."
+            self._address_source = "En movimiento..."
             self._parked_since = None
             self._copy_gps_from(connected_driver_tracker)
         elif self._is_driving:
@@ -262,41 +265,104 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
 
         return tracker_entity_id
 
+    def _find_geocoded_sensor(self, tracker_entity_id: str) -> str | None:
+        """Busca automáticamente el sensor geocoded_location asociado al dispositivo del tracker."""
+        ent_reg = er.async_get(self.hass)
+        tracker_entry = ent_reg.async_get(tracker_entity_id)
+
+        if tracker_entry and tracker_entry.device_id:
+            device_entities = er.async_entries_for_device(ent_reg, tracker_entry.device_id)
+            for entry in device_entities:
+                if entry.domain == "sensor" and (
+                    "geocoded_location" in entry.entity_id
+                    or (entry.unique_id and "geocoded_location" in entry.unique_id)
+                ):
+                    return entry.entity_id
+
+        object_id = tracker_entity_id.split(".", 1)[-1]
+        candidate = f"sensor.{object_id}_geocoded_location"
+        if self.hass.states.get(candidate):
+            return candidate
+
+        return None
+
+    def _get_address_from_driver_phone(self) -> str | None:
+        """Extrae la calle y número del sensor geocodificado nativo del móvil."""
+        if not self._last_driver:
+            return None
+
+        geocoded_entity_id = self._find_geocoded_sensor(self._last_driver)
+        if not geocoded_entity_id:
+            return None
+
+        geo_state = self.hass.states.get(geocoded_entity_id)
+        if not geo_state or geo_state.state in ("unknown", "unavailable", "", None):
+            return None
+
+        attrs = geo_state.attributes or {}
+        calle = attrs.get("Thoroughfare") or attrs.get("thoroughfare") or ""
+        numero = attrs.get("SubThoroughfare") or attrs.get("sub_thoroughfare") or ""
+        ciudad = attrs.get("Locality") or attrs.get("locality") or attrs.get("SubAdminArea") or ""
+
+        if calle:
+            partes = [p for p in [f"{calle} {numero}".strip(), ciudad] if p]
+            return ", ".join(partes)
+
+        raw_state = str(geo_state.state).strip()
+        if raw_state and raw_state.lower() not in ("unknown", "unavailable"):
+            partes_raw = [p.strip() for p in raw_state.split(",")]
+            if len(partes_raw) >= 2:
+                return f"{partes_raw[0]}, {partes_raw[1]}"
+            return raw_state
+
+        return None
+
 
     async def _process_parking_event(self) -> None:
-        """Obtiene la dirección al aparcar y registra el evento en el historial."""
+        """Obtiene la dirección al aparcar (1º móvil -> 2º Nominatim) y guarda en historial."""
         if self._latitude is None or self._longitude is None:
             return
 
-        url = (
-            f"https://nominatim.openstreetmap.org/reverse"
-            f"?format=jsonv2&lat={self._latitude}&lon={self._longitude}&zoom=19&addressdetails=1&accept-language=es"
-        )
-        headers = {"User-Agent": "HomeAssistant-CarTracker/1.1.5"}
+        # 1. Prioridad: Sensor nativo geocoded_location del móvil
+        phone_address = self._get_address_from_driver_phone()
 
-        try:
-            session = async_get_clientsession(self.hass)
-            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    addr = data.get("address", {})
-                    calle = addr.get("road") or addr.get("pedestrian") or addr.get("suburb") or ""
-                    numero = addr.get("house_number", "")
-                    ciudad = addr.get("city") or addr.get("town") or addr.get("village") or ""
+        if phone_address:
+            self._address = phone_address
+            self._address_source = "Móvil"
+        else:
+            if self._latitude is None or self._longitude is None:
+                return
 
-                    # Si house_number viene vacío, intentamos rescatar el número del inicio de display_name
-                    if not numero and data.get("display_name"):
-                        primer_elemento = data["display_name"].split(",")[0].strip()
-                        if primer_elemento.isdigit() or (len(primer_elemento) <= 5 and any(c.isdigit() for c in primer_elemento)):
-                            numero = primer_elemento
+            url = (
+                f"https://nominatim.openstreetmap.org/reverse"
+                f"?format=jsonv2&lat={self._latitude}&lon={self._longitude}&zoom=19&addressdetails=1&accept-language=es"
+            )
+            headers = {"User-Agent": "HomeAssistant-CarTracker/1.1.5"}
 
-                    partes = [p for p in [f"{calle} {numero}".strip(), ciudad] if p]
-                    self._address = ", ".join(partes) if partes else data.get("display_name", "Dirección no disponible")
-                else:
-                    self._address = "Dirección no disponible"
-        except Exception as err:
-            _LOGGER.warning("No se pudo obtener la dirección para %s: %s", self._car_name, err)
-            self._address = "Dirección no disponible"
+            try:
+                session = async_get_clientsession(self.hass)
+                async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status == 200:
+                        self._address_source = "Nominatim"
+                        data = await resp.json()
+                        addr = data.get("address", {})
+                        calle = addr.get("road") or addr.get("pedestrian") or addr.get("suburb") or ""
+                        numero = addr.get("house_number", "")
+                        ciudad = addr.get("city") or addr.get("town") or addr.get("village") or ""
+
+                        # Si house_number viene vacío, intentamos rescatar el número del inicio de display_name
+                        if not numero and data.get("display_name"):
+                            primer_elemento = data["display_name"].split(",")[0].strip()
+                            if primer_elemento.isdigit() or (len(primer_elemento) <= 5 and any(c.isdigit() for c in primer_elemento)):
+                                numero = primer_elemento
+
+                        partes = [p for p in [f"{calle} {numero}".strip(), ciudad] if p]
+                        self._address = ", ".join(partes) if partes else data.get("display_name", "Dirección no disponible")
+                    else:
+                        self._address = "Dirección no disponible"
+            except Exception as err:
+                _LOGGER.warning("No se pudo obtener la dirección para %s: %s", self._car_name, err)
+                self._address = "Dirección no disponible"
 
         ahora = dt_util.now().strftime("%d/%m/%Y %H:%M")
         driver_name = self._get_driver_friendly_name(self._last_driver)
@@ -308,6 +374,7 @@ class CarTrackerEntity(TrackerEntity, RestoreEntity):
             "maps_url": self._maps_url,
             "lat": round(self._latitude, 6),
             "lon": round(self._longitude, 6),
+            "fuente": self._address_source,
         }
         self._history.insert(0, nuevo_registro)
         self._history = self._history[:MAX_HISTORY]
